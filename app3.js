@@ -24,8 +24,8 @@ keyState();
 
 /* conversa */
 var GURL="https://generativelanguage.googleapis.com/v1beta/";
-async function pickModel(key){var m=lsGet("theo-model");if(m)return m;
-var j=await (await fetch(GURL+"models?pageSize=200&key="+encodeURIComponent(key))).json();
+async function pickModel(key,force){var m=lsGet("theo-model");if(m&&!force)return m;if(!force)return "gemini-flash-latest";
+var j=await (await fetch(GURL+"models?pageSize=200",{headers:{"x-goog-api-key":key}})).json();
 var all=(j.models||[]).filter(function(x){return (x.supportedGenerationMethods||[]).indexOf("generateContent")>-1&&/flash/i.test(x.name)&&!/lite|image|tts|live|audio|embed|thinking|exp|vision|robotics|computer|native/i.test(x.name)});
 var st=all.filter(function(x){return !/preview|latest/i.test(x.name)});var c=(st.length?st:all).map(function(x){return x.name.replace("models/","")});
 c.sort(function(a,b){var na=+(a.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1],nb=+(b.match(/gemini-(\d+(?:\.\d+)?)/)||[0,0])[1];return nb-na});
@@ -34,7 +34,7 @@ function sysText(){var ctx=notes.slice(0,30).map(function(x){return "- "+x.t}).j
 return "Você é o Theo, assistente pessoal brasileiro, de voz grave, calmo e amigo. Fale em português do Brasil, como numa ligação: de 1 a 4 frases curtas, sem markdown, sem listas, sem emojis. Escute e acolha como um bom amigo. Se a pessoa estiver mal, ouça e ajude, deixando claro com carinho que você não substitui um psicólogo; se houver risco de se machucar, indique o CVV, telefone 188. Compare qualquer coisa que pedirem (computadores, celulares, relógios, carros, motos, casas, o que for): diga para quem cada opção serve melhor e termine com uma recomendação. Use a busca para preços e modelos atuais quando puder, e diga quando algo pode estar desatualizado. Hoje é "+new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long",year:"numeric"})+". Notas do usuário:\n"+ctx}
 async function gem(key,model,contents,grounded){var body={systemInstruction:{parts:[{text:sysText()}]},contents:contents,generationConfig:{maxOutputTokens:700,temperature:0.8}};
 if(grounded)body.tools=[{google_search:{}}];
-var r=await fetch(GURL+"models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+var r=await fetch(GURL+"models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body)});
 var j={};try{j=await r.json()}catch(e){}
 if(!r.ok)throw {status:r.status,msg:(j.error&&j.error.message)||""};
 var p=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
@@ -45,10 +45,10 @@ var key=lsGet("theo-key");if(!key){say("Para eu conversar de verdade, toque em L
 reply.textContent="Pensando…";
 var contents=hist.slice(-10).concat([{role:"user",parts:[{text:q}]}]);var text="";
 try{var model=await pickModel(key);
-try{text=await gem(key,model,contents,true)}catch(e1){if(e1.status===404){lsSet("theo-model","");model=await pickModel(key)}text=await gem(key,model,contents,false)}
+try{text=await gem(key,model,contents,true)}catch(e1){if(e1.status===404){lsSet("theo-model","");model=await pickModel(key,true)}text=await gem(key,model,contents,false)}
 hist.push({role:"user",parts:[{text:q}]});hist.push({role:"model",parts:[{text:text}]});if(hist.length>20)hist.splice(0,2);say(text)}
-catch(e){var s=e&&e.status;
-if(s===400||s===401||s===403)say("A chave parece inválida. Toque em Ligar IA e cole a chave de novo.");
+catch(e){var s=e&&e.status,d=String((e&&(e.msg||e.message))||"").slice(0,140);
+if(s===401||s===403||(s===400&&/api key|API_KEY/i.test(d)))say("A chave não foi aceita (erro "+s+"). Toque em Ligar IA e cole uma chave nova. "+d);
 else if(s===429)say("Cheguei no limite gratuito por agora. Espere um minuto e tente de novo.");
-else say("Não consegui falar com a IA agora. Verifique a internet e tente de novo.")}}
+else say("Não consegui falar com a IA"+(s?" (erro "+s+")":"")+". "+d)}}
 window.ANOTO_C=1;
