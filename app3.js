@@ -18,8 +18,9 @@ if(/CriOS|FxiOS|EdgiOS|GSA\//.test(navigator.userAgent)){reply.textContent="Para
 
 /* chave da IA */
 var kb=document.createElement("button");kb.className="chip";kb.id="keyBtn";$q(".tools").appendChild(kb);
+function cleanKey(k){k=String(k||"");var m=k.match(/AQ\.[A-Za-z0-9_\-\.]{20,}|AIza[A-Za-z0-9_\-]{30,}/);return m?m[0]:k.replace(/\s+/g,"").replace(/^["']|["']$/g,"")}
 function keyState(){var k=lsGet("theo-key");kb.textContent=k?"🔑 IA ligada":"🔑 Ligar IA";kb.classList.toggle("on",!!k)}
-kb.onclick=function(){unlock();var cur=lsGet("theo-key");var k=prompt(cur?"Sua chave já está salva. Cole outra para trocar, ou deixe em branco para remover:":"Cole aqui a sua chave gratuita do Google AI Studio:","");if(k===null)return;k=k.trim();lsSet("theo-key",k);lsSet("theo-model","");keyState();if(k)say("Pronto! Agora posso conversar com você. Pergunte qualquer coisa.")};
+kb.onclick=function(){unlock();var cur=lsGet("theo-key");var k=prompt(cur?"Sua chave já está salva. Cole outra para trocar, ou deixe em branco para remover:":"Cole aqui a sua chave gratuita do Google AI Studio:","");if(k===null)return;k=cleanKey(k);lsSet("theo-key",k);lsSet("theo-model","");keyState();if(k)say("Chave salva ("+k.slice(0,4)+"…"+k.slice(-3)+", "+k.length+" caracteres). Agora pergunte qualquer coisa.")};
 keyState();
 
 /* conversa */
@@ -35,13 +36,14 @@ return "Você é o Theo, assistente pessoal brasileiro, de voz grave, calmo e am
 async function gem(key,model,contents,grounded){var body={systemInstruction:{parts:[{text:sysText()}]},contents:contents,generationConfig:{maxOutputTokens:700,temperature:0.8}};
 if(grounded)body.tools=[{google_search:{}}];
 var r=await fetch(GURL+"models/"+model+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify(body)});
+if(r.status===400||r.status===401||r.status===403){try{var r2=await fetch(GURL+"models/"+model+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(r2.ok)r=r2}catch(e2){}}
 var j={};try{j=await r.json()}catch(e){}
 if(!r.ok)throw {status:r.status,msg:(j.error&&j.error.message)||""};
 var p=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
 var out=p.map(function(x){return x.text||""}).join("").trim();if(!out)throw {status:0,msg:"vazio"};return out}
 async function ask(q){
 if(/\b(clima|temperatura|previsão do tempo|vai chover|como está o tempo)\b/i.test(q)&&!/compar/i.test(q)){weather(q);return}
-var key=lsGet("theo-key");if(!key){say("Para eu conversar de verdade, toque em Ligar IA, lá em cima, e cole a sua chave gratuita do Google AI Studio.");return}
+var key=cleanKey(lsGet("theo-key"));if(!key){say("Para eu conversar de verdade, toque em Ligar IA, lá em cima, e cole a sua chave gratuita do Google AI Studio.");return}
 reply.textContent="Pensando…";
 var contents=hist.slice(-10).concat([{role:"user",parts:[{text:q}]}]);var text="";
 try{var model=await pickModel(key);
